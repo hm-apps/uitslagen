@@ -38,6 +38,21 @@ const PARTY_COLORS = {
   'DENK':                                      '#1AB3A6',
 };
 
+// ── Row indices (0-based) within the CSV ─────────────────────────────────────
+// The file contains: 1 header row + 2 metadata rows (Gebiednummer, Postcode)
+// + 10 counting rows (opgeroepenen … minder stembiljetten) + 15 party rows = 28 rows total.
+const ROW_HEADER        = 0;   // stembureau names
+const ROW_POSTCODE      = 2;   // PC6 postcodes  (e.g. "5035 BR")
+const ROW_VOLMACHTEN    = 5;   // geldig volmachtbewijs
+const ROW_GELDIG        = 7;   // geldige stembiljetten
+const ROW_PARTIES_START = 13;  // first party total row
+const ROW_PARTIES_END   = 27;  // last  party total row (15 parties total)
+
+const MIN_EXPECTED_ROWS = 28;  // minimum: 3 header/meta + 10 counting + 15 party rows
+
+// Data columns start at index 5 (index 4 = grand total, 0-3 = metadata)
+const DATA_COL_START = 5;
+
 // ── CSV parsing ───────────────────────────────────────────────────────────────
 
 /**
@@ -78,23 +93,10 @@ if (lines.length < MIN_EXPECTED_ROWS) {
   throw new Error(`CSV heeft te weinig regels: ${lines.length} (verwacht ≥ ${MIN_EXPECTED_ROWS})`);
 }
 
-// Row indices (0-based) within the CSV.
-// The file contains: 1 header row + 2 metadata rows (Gebiednummer, Postcode)
-// + 10 counting rows (opgeroepenen … minder stembiljetten) + 15 party rows = 28 rows total.
-const ROW_HEADER      = 0;   // stembureau names
-const ROW_POSTCODE    = 2;   // PC6 postcodes  (e.g. "5035 BR")
-const ROW_GELDIG      = 7;   // geldige stembiljetten
-const ROW_PARTIES_START = 13; // first party total row
-const ROW_PARTIES_END   = 27; // last  party total row (15 parties total)
-
-const MIN_EXPECTED_ROWS = 28; // minimum: 3 header/meta + 10 counting + 15 party rows
-
-// Data columns start at index 5 (index 4 = grand total, 0-3 = metadata)
-const DATA_COL_START = 5;
-
-const headerRow   = lines[ROW_HEADER];
-const postcodeRow = lines[ROW_POSTCODE];
-const geldgeRow   = lines[ROW_GELDIG];
+const headerRow    = lines[ROW_HEADER];
+const postcodeRow  = lines[ROW_POSTCODE];
+const volmachtRow  = lines[ROW_VOLMACHTEN];
+const geldgeRow    = lines[ROW_GELDIG];
 
 // Collect party names in order from the CSV
 const partyNames = [];
@@ -125,7 +127,8 @@ for (let col = DATA_COL_START; col < headerRow.length; col++) {
   const pc6      = pc6Raw.replace(' ', '');  // e.g. "5035BR"
   const pc4      = pc6Raw.substring(0, 4);   // e.g. "5035"
 
-  const totaal = parseInt(geldgeRow[col], 10) || 0;
+  const totaal    = parseInt(geldgeRow[col], 10) || 0;
+  const volmachten = parseInt(volmachtRow[col], 10) || 0;
 
   const votes = {};
   for (let r = ROW_PARTIES_START; r <= ROW_PARTIES_END; r++) {
@@ -138,7 +141,7 @@ for (let col = DATA_COL_START; col < headerRow.length; col++) {
     continue;
   }
 
-  stembureaus.push({ naam, pc6, pc4, totaal, votes });
+  stembureaus.push({ naam, pc6, pc4, totaal, volmachten, votes });
 }
 
 console.log(`Stembureaus gelezen: ${stembureaus.length}`);
@@ -149,11 +152,12 @@ const pc4Map = {};
 
 for (const s of stembureaus) {
   if (!pc4Map[s.pc4]) {
-    const row = { postcode: s.pc4, totaal_stemmen: 0 };
+    const row = { postcode: s.pc4, totaal_stemmen: 0, volmachten: 0 };
     for (const p of partyNames) row[p] = 0;
     pc4Map[s.pc4] = row;
   }
   pc4Map[s.pc4].totaal_stemmen += s.totaal;
+  pc4Map[s.pc4].volmachten     += s.volmachten;
   for (const p of partyNames) {
     pc4Map[s.pc4][p] += s.votes[p] || 0;
   }
@@ -168,12 +172,13 @@ const pc6Map = {};
 
 for (const s of stembureaus) {
   if (!pc6Map[s.pc6]) {
-    const row = { postcode: s.pc6, namen: [], totaal_stemmen: 0 };
+    const row = { postcode: s.pc6, namen: [], totaal_stemmen: 0, volmachten: 0 };
     for (const p of partyNames) row[p] = 0;
     pc6Map[s.pc6] = row;
   }
   pc6Map[s.pc6].namen.push(s.naam);
   pc6Map[s.pc6].totaal_stemmen += s.totaal;
+  pc6Map[s.pc6].volmachten     += s.volmachten;
   for (const p of partyNames) {
     pc6Map[s.pc6][p] += s.votes[p] || 0;
   }
