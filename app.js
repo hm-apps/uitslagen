@@ -58,6 +58,7 @@ let geojsonCache       = {};    // cache by geojsonFile path
 let votingData         = {};    // { key: { party: value, … } }
 let selectedParty      = null;
 let selectedDatasetIdx = 0;
+let selectedView       = 'partij'; // 'partij' | 'volmachten' | 'grootste' | 'tweede'
 
 // ── Helpers for current dataset ─────────────────────────────────────────────
 
@@ -124,7 +125,19 @@ function rgbToHex(r, g, b) {
   return '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('');
 }
 
-/** Blend white → partyColor proportionally to value / maxValue. */
+/** Blend white → targetColor proportionally to value / maxValue. */
+function blendColor(value, maxValue, targetHex) {
+  if (value === null || value === undefined) return '#cccccc';
+  const factor = maxValue > 0 ? Math.min(value / maxValue, 1) : 0;
+  const [pr, pg, pb] = hexToRgb(targetHex);
+  return rgbToHex(
+    Math.round(255 + (pr - 255) * factor),
+    Math.round(255 + (pg - 255) * factor),
+    Math.round(255 + (pb - 255) * factor),
+  );
+}
+
+/** Blend white → partyColor proportionally to value / maxValue across all areas. */
 function getColor(value, partyHex) {
   if (value === null || value === undefined) return '#cccccc';
 
@@ -133,14 +146,7 @@ function getColor(value, partyHex) {
     .filter(v => typeof v === 'number');
   const maxVal = values.length > 0 ? Math.max(...values) : 40;
 
-  const factor = Math.min(value / maxVal, 1);
-  const [pr, pg, pb] = hexToRgb(partyHex);
-
-  return rgbToHex(
-    Math.round(255 + (pr - 255) * factor),
-    Math.round(255 + (pg - 255) * factor),
-    Math.round(255 + (pb - 255) * factor),
-  );
+  return blendColor(value, maxVal, partyHex);
 }
 
 // ── Circle radius ───────────────────────────────────────────────────────────
@@ -172,6 +178,36 @@ function getVoteCount(data, party) {
     : null;
 }
 
+/** Return the volmachten percentage for a data row. */
+function getVolmachtenPct(data) {
+  if (!data || data.volmachten === undefined || !data.totaal_stemmen) return null;
+  return +(data.volmachten / data.totaal_stemmen * 100).toFixed(1);
+}
+
+/** Fill colour for the % volmachten view (white → orange gradient). */
+function getVolmachtenColor(data) {
+  const pct = getVolmachtenPct(data);
+  if (pct === null) return '#cccccc';
+  const values = Object.values(votingData)
+    .map(d => getVolmachtenPct(d))
+    .filter(v => v !== null);
+  const maxVal = values.length > 0 ? Math.max(...values) : 20;
+  return blendColor(pct, maxVal, '#e67e22');
+}
+
+/**
+ * Return [topParty, secondParty] names for a data row,
+ * sorted descending by vote count.
+ */
+function getTopParties(data) {
+  if (!data) return [null, null];
+  const partyColors = currentPartyColors();
+  const sorted = Object.keys(partyColors)
+    .filter(p => data[p] !== undefined)
+    .sort((a, b) => data[b] - data[a]);
+  return [sorted[0] ?? null, sorted[1] ?? null];
+}
+
 // ── Feature helpers ─────────────────────────────────────────────────────────
 
 /**
@@ -199,12 +235,25 @@ function getLabel(key) {
 // ── Choropleth (polygon) style ───────────────────────────────────────────────
 
 function styleFeature(feature) {
+  const key  = getPostcodeKey(feature);
+  const data = votingData[key];
+
+  if (selectedView === 'volmachten') {
+    return { fillColor: getVolmachtenColor(data), weight: 1, color: '#607d8b', fillOpacity: 0.85 };
+  }
+
+  if (selectedView === 'grootste' || selectedView === 'tweede') {
+    const [top1, top2] = getTopParties(data);
+    const party        = selectedView === 'grootste' ? top1 : top2;
+    const col          = (party && data) ? (currentPartyColors()[party] ?? '#888888') : '#cccccc';
+    return { fillColor: col, weight: 1, color: '#607d8b', fillOpacity: 0.85 };
+  }
+
+  // selectedView === 'partij'
   if (!selectedParty) {
     return { fillColor: '#b0bec5', weight: 1, color: '#607d8b', fillOpacity: 0.4 };
   }
 
-  const key         = getPostcodeKey(feature);
-  const data        = votingData[key];
   const val         = data ? getPercentage(data, selectedParty) : null;
   const partyColors = currentPartyColors();
   const col         = partyColors[selectedParty] ?? '#888888';
@@ -223,11 +272,28 @@ function buildTooltip(key) {
   const data  = votingData[key];
   const label = getLabel(key);
   let html = `<strong>${key}</strong>${label ? ` – ${label}` : ''}`;
-  if (data && selectedParty && data[selectedParty] !== undefined) {
-    const pct   = getPercentage(data, selectedParty);
-    const votes = getVoteCount(data, selectedParty);
-    html += `<br>${selectedParty}: <strong>${pct}%</strong>`;
-    if (votes !== null) html += ` <span style="opacity:.7">(${votes} stemmen)</span>`;
+
+  if (data) {
+    if (selectedView === 'volmachten') {
+      const pct = getVolmachtenPct(data);
+      if (pct !== null) {
+        html += `<br>Volmachten: <strong>${pct}%</strong>`;
+        html += ` <span style="opacity:.7">(${data.volmachten.toLocaleString('nl')})</span>`;
+      }
+    } else if (selectedView === 'grootste' || selectedView === 'tweede') {
+      const [top1, top2] = getTopParties(data);
+      const party  = selectedView === 'grootste' ? top1 : top2;
+      const rank   = selectedView === 'grootste' ? '1e' : '2e';
+      if (party) {
+        const pct = getPercentage(data, party);
+        html += `<br>${rank} partij: <strong>${party}</strong> (${pct}%)`;
+      }
+    } else if (selectedParty && data[selectedParty] !== undefined) {
+      const pct   = getPercentage(data, selectedParty);
+      const votes = getVoteCount(data, selectedParty);
+      html += `<br>${selectedParty}: <strong>${pct}%</strong>`;
+      if (votes !== null) html += ` <span style="opacity:.7">(${votes} stemmen)</span>`;
+    }
   }
   return html;
 }
@@ -246,9 +312,36 @@ function showInfoBox(key) {
     return;
   }
 
-  html += `<p class="hint" style="margin-bottom:8px">Totaal: <strong style="color:#e8edf2">${data.totaal_stemmen.toLocaleString('nl')}</strong> stemmen</p>`;
+  html += `<p class="hint" style="margin-bottom:8px">Totaal: <strong style="color:#e8edf2">${data.totaal_stemmen.toLocaleString('nl')}</strong> stemmen`;
+  if (data.volmachten !== undefined) {
+    const volmPct = getVolmachtenPct(data);
+    html += ` &nbsp;|&nbsp; Volmachten: <strong style="color:#e8edf2">${data.volmachten.toLocaleString('nl')}</strong>`;
+    if (volmPct !== null) html += ` <span style="opacity:.7">(${volmPct}%)</span>`;
+  }
+  html += '</p>';
 
-  if (selectedParty && data[selectedParty] !== undefined) {
+  if (selectedView === 'volmachten') {
+    const pct = getVolmachtenPct(data);
+    if (pct !== null) {
+      html += `<div class="party-highlight">
+        <span class="color-dot" style="background:#e67e22"></span>
+        Volmachten: ${pct}% (${data.volmachten.toLocaleString('nl')} van ${data.totaal_stemmen.toLocaleString('nl')} stemmen)
+      </div>`;
+    }
+  } else if (selectedView === 'grootste' || selectedView === 'tweede') {
+    const [top1, top2] = getTopParties(data);
+    const party = selectedView === 'grootste' ? top1 : top2;
+    const rank  = selectedView === 'grootste' ? 'Grootste partij' : 'Tweede partij';
+    if (party) {
+      const col   = partyColors[party] ?? '#888888';
+      const pct   = getPercentage(data, party);
+      const votes = getVoteCount(data, party);
+      html += `<div class="party-highlight">
+        <span class="color-dot" style="background:${col}"></span>
+        ${rank}: ${party} – ${pct}%${votes !== null ? ` (${votes} stemmen)` : ''}
+      </div>`;
+    }
+  } else if (selectedParty && data[selectedParty] !== undefined) {
     const col   = partyColors[selectedParty] ?? '#888888';
     const pct   = getPercentage(data, selectedParty);
     const votes = getVoteCount(data, selectedParty);
@@ -279,9 +372,16 @@ function showInfoBox(key) {
 function resetInfoBox() {
   const box  = document.getElementById('info-box');
   const area = currentDataset().keyType === 'pc6' ? 'stembureau' : 'postcodegebied';
-  box.innerHTML = selectedParty
-    ? `<p class="hint">Beweeg over een ${area} voor details.</p>`
-    : `<p class="hint">Selecteer een partij en beweeg over een ${area} voor details.</p>`;
+  if (selectedView === 'volmachten') {
+    box.innerHTML = `<p class="hint">Beweeg over een ${area} voor details over volmachten.</p>`;
+  } else if (selectedView === 'grootste' || selectedView === 'tweede') {
+    const label = selectedView === 'grootste' ? 'grootste' : 'tweede';
+    box.innerHTML = `<p class="hint">Beweeg over een ${area} om de ${label} partij te zien.</p>`;
+  } else {
+    box.innerHTML = selectedParty
+      ? `<p class="hint">Beweeg over een ${area} voor details.</p>`
+      : `<p class="hint">Selecteer een partij en beweeg over een ${area} voor details.</p>`;
+  }
 }
 
 // ── Feature interaction ──────────────────────────────────────────────────────
@@ -345,7 +445,13 @@ function renderLayer() {
         const radius = getCircleRadius(row ? row.totaal_stemmen : 0, maxVotes);
 
         let fillColor;
-        if (selectedParty && row) {
+        if (selectedView === 'volmachten') {
+          fillColor = getVolmachtenColor(row);
+        } else if (selectedView === 'grootste' || selectedView === 'tweede') {
+          const [top1, top2] = getTopParties(row);
+          const party = selectedView === 'grootste' ? top1 : top2;
+          fillColor = (party && row) ? (currentPartyColors()[party] ?? '#607d8b') : '#607d8b';
+        } else if (selectedParty && row) {
           const col = currentPartyColors()[selectedParty] ?? '#888888';
           fillColor = getColor(getPercentage(row, selectedParty), col);
         } else {
@@ -385,7 +491,13 @@ function updateMapColors() {
       const key = getPostcodeKey(layer.feature);
       const row = votingData[key];
       let fillColor;
-      if (selectedParty && row) {
+      if (selectedView === 'volmachten') {
+        fillColor = getVolmachtenColor(row);
+      } else if (selectedView === 'grootste' || selectedView === 'tweede') {
+        const [top1, top2] = getTopParties(row);
+        const party = selectedView === 'grootste' ? top1 : top2;
+        fillColor = (party && row) ? (partyColors[party] ?? '#607d8b') : '#607d8b';
+      } else if (selectedParty && row) {
         const col = partyColors[selectedParty] ?? '#888888';
         fillColor = getColor(getPercentage(row, selectedParty), col);
       } else {
@@ -412,6 +524,46 @@ function updateMapColors() {
 
 function updateLegend() {
   const section = document.getElementById('legend-section');
+
+  if (selectedView === 'volmachten') {
+    section.hidden = false;
+    const values = Object.values(votingData)
+      .map(d => getVolmachtenPct(d))
+      .filter(v => v !== null);
+    const max = values.length > 0 ? Math.max(...values).toFixed(1) : 0;
+    section.innerHTML = `
+      <p class="section-label">Legenda – % Volmachten</p>
+      <div id="legend-gradient" style="height:14px;border-radius:4px;border:1px solid #3a5070;margin-bottom:6px;background:linear-gradient(to right,#ffffff,#e67e22)"></div>
+      <div id="legend-labels" style="display:flex;justify-content:space-between;font-size:.78rem;color:#7a9ab8">
+        <span>0%</span><span>${max}%</span>
+      </div>`;
+    return;
+  }
+
+  if (selectedView === 'grootste' || selectedView === 'tweede') {
+    section.hidden = false;
+    const label       = selectedView === 'grootste' ? 'Grootste partij' : 'Tweede partij';
+    const partyColors = currentPartyColors();
+    const appeared    = new Set();
+    for (const data of Object.values(votingData)) {
+      const [top1, top2] = getTopParties(data);
+      appeared.add(selectedView === 'grootste' ? top1 : top2);
+    }
+    appeared.delete(null);
+    const swatchRows = [...appeared]
+      .sort()
+      .map(p => `<div class="legend-swatch-row">
+        <span class="color-dot" style="background:${partyColors[p] ?? '#888'}"></span>
+        <span>${p}</span>
+      </div>`)
+      .join('');
+    section.innerHTML = `
+      <p class="section-label">Legenda – ${label}</p>
+      <div id="legend-swatches">${swatchRows}</div>`;
+    return;
+  }
+
+  // selectedView === 'partij'
   if (!selectedParty) {
     section.hidden = true;
     return;
@@ -420,15 +572,16 @@ function updateLegend() {
 
   const partyColors = currentPartyColors();
   const col = partyColors[selectedParty] ?? '#888888';
-  document.getElementById('legend-gradient').style.background =
-    `linear-gradient(to right, #ffffff, ${col})`;
-
   const values = Object.values(votingData)
     .map(d => getPercentage(d, selectedParty))
     .filter(v => typeof v === 'number');
   const max = values.length > 0 ? Math.max(...values) : 0;
-  document.getElementById('legend-min').textContent = '0%';
-  document.getElementById('legend-max').textContent = `${max}%`;
+  section.innerHTML = `
+    <p class="section-label">Legenda</p>
+    <div id="legend-gradient" style="height:14px;border-radius:4px;border:1px solid #3a5070;margin-bottom:6px;background:linear-gradient(to right,#ffffff,${col})"></div>
+    <div id="legend-labels" style="display:flex;justify-content:space-between;font-size:.78rem;color:#7a9ab8">
+      <span>0%</span><span>${max}%</span>
+    </div>`;
 }
 
 // ── Dataset select ──────────────────────────────────────────────────────────
@@ -449,7 +602,7 @@ function populateDatasetSelect() {
 
     loadDatasetData();
 
-    // Reset and repopulate party selector
+    // Reset party selector
     const partySelect = document.getElementById('party-select');
     partySelect.innerHTML = '<option value="">— selecteer een partij —</option>';
     populatePartySelect();
@@ -489,11 +642,21 @@ function populatePartySelect() {
 
 // ── Bootstrap ───────────────────────────────────────────────────────────────
 
+function updatePartySection() {
+  document.getElementById('party-section').hidden = selectedView !== 'partij';
+}
+
 async function init() {
   initMap();
   loadDatasetData();
   populateDatasetSelect();
   populatePartySelect();
+
+  document.getElementById('view-select').addEventListener('change', e => {
+    selectedView = e.target.value;
+    updatePartySection();
+    updateMapColors();
+  });
 
   document.getElementById('party-select').addEventListener('change', e => {
     selectedParty = e.target.value || null;
