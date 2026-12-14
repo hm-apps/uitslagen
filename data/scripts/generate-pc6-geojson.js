@@ -1,8 +1,8 @@
-const fs = require('fs');
+﻿const fs = require('fs');
 const path = require('path');
 
 const input = path.join(__dirname, '..', 'pc6 tilburg centered.csv');
-const output = path.join(__dirname, '..', 'pc6_tilburg_centered.geojson');
+const output = path.join(__dirname, '..', '..', 'public', 'data', 'pc6_tilburg_centered.geojson');
 
 const raw = fs.readFileSync(input, 'utf8').replace(/^\uFEFF/, '').trim();
 const lines = raw.split(/\r?\n/);

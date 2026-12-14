@@ -1,82 +1,65 @@
 <!DOCTYPE html>
 <html lang="nl">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Verkiezingsuitslagen Tilburg</title>
-  <link rel="stylesheet" href="vendor/leaflet.css" />
-  <link rel="stylesheet" href="style.css" />
-</head>
-<body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="description" content="Gemeenteraadsverkiezingen Tilburg 2026: uitslagen per postcode en stembureau op de kaart." />
+    <meta name="theme-color" content="#142032" />
+    <title>Verkiezingsuitslagen Tilburg</title>
+  </head>
+  <body>
+    <div id="app">
+      <aside id="panel">
+        <button id="panel-handle" type="button" aria-expanded="false" aria-controls="panel-body">
+          <span class="handle-bar" aria-hidden="true"></span>
+          <span class="handle-title">🗳️ Verkiezingsuitslagen · opties en details</span>
+        </button>
 
-  <aside id="sidebar">
+        <div id="panel-body">
+          <header id="panel-header">
+            <h1>🗳️ Verkiezingsuitslagen</h1>
+            <p class="subtitle">Gemeenteraad Tilburg 2026</p>
+          </header>
 
-    <div id="sidebar-header">
-      <h1>🗳️ Verkiezingsuitslagen</h1>
-      <p class="subtitle">Tilburg – verkiezingsuitslagen per wijk / stembureau</p>
+          <div class="section">
+            <label for="dataset-select" class="section-label">Dataset</label>
+            <div class="select-wrapper"><select id="dataset-select"></select></div>
+          </div>
+
+          <div class="section">
+            <label for="view-select" class="section-label">Weergave</label>
+            <div class="select-wrapper">
+              <select id="view-select">
+                <option value="partij">Partijscore</option>
+                <option value="volmachten">% Volmachten</option>
+                <option value="grootste">Grootste partij</option>
+                <option value="tweede">Tweede partij</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="section" id="party-section">
+            <label for="party-select" class="section-label">Partij</label>
+            <div class="select-wrapper"><select id="party-select"></select></div>
+          </div>
+
+          <div class="section" id="legend-section" hidden></div>
+
+          <div class="section" id="info-box" aria-live="polite">
+            <p class="hint">Kies een partij en tik of beweeg over een gebied.</p>
+          </div>
+
+          <div class="section" id="loading-msg"><p class="hint">⏳ Kaartdata wordt geladen…</p></div>
+          <div class="section error-section" id="error-msg" hidden><p id="error-text"></p></div>
+
+          <div class="section credits">
+            <p>Bron: Gemeente Tilburg, gemeenteraadsverkiezingen 2026 (per postcode en stembureau).</p>
+          </div>
+        </div>
+      </aside>
+
+      <main id="map" aria-label="Kaart van Tilburg"></main>
     </div>
-
-    <div class="section">
-      <label for="dataset-select" class="section-label">Kies een dataset</label>
-      <div class="select-wrapper">
-        <select id="dataset-select">
-        </select>
-      </div>
-    </div>
-
-    <div class="section">
-      <label for="view-select" class="section-label">Weergave</label>
-      <div class="select-wrapper">
-        <select id="view-select">
-          <option value="partij">Partijscore</option>
-          <option value="volmachten">% Volmachten</option>
-          <option value="grootste">Grootste partij</option>
-          <option value="tweede">Tweede partij</option>
-        </select>
-      </div>
-    </div>
-
-    <div class="section" id="party-section">
-      <label for="party-select" class="section-label">Kies een partij</label>
-      <div class="select-wrapper">
-        <select id="party-select">
-          <option value="">— selecteer een partij —</option>
-        </select>
-      </div>
-    </div>
-
-    <div class="section" id="legend-section" hidden>
-      <p class="section-label">Legenda</p>
-      <div id="legend-gradient"></div>
-      <div id="legend-labels">
-        <span id="legend-min">0</span>
-        <span id="legend-max">—</span>
-      </div>
-    </div>
-
-    <div class="section" id="info-box">
-      <p class="hint">Selecteer een partij en beweeg over een postcodegebied voor details.</p>
-    </div>
-
-    <div class="section" id="loading-msg">
-      <p class="hint">⏳ Postcodegebieden worden geladen…</p>
-    </div>
-
-    <div class="section error-section" id="error-msg" hidden>
-      <p id="error-text">⚠️ Fout bij laden van kaartdata.</p>
-    </div>
-
-    <div class="section credits">
-      <p>Bronnen: Gemeente Tilburg (Gemeenteraad 2026 – per postcode en per stembureau)</p>
-    </div>
-
-  </aside>
-
-  <main id="map-container">
-    <div id="map"></div>
-  </main>
-
-  <script src="vendor/leaflet.js"></script>
-  <script src="app.js" type="module"></script>
-</body>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
 </html>

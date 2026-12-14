@@ -1,6 +1,11 @@
+FROM node:22-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+RUN npm run build
+
 FROM nginx:alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf
-COPY index.html app.js style.css /usr/share/nginx/html/
-COPY data /usr/share/nginx/html/data
-COPY vendor /usr/share/nginx/html/vendor
+COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 80

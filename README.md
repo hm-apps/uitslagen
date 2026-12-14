@@ -1,41 +1,50 @@
 # Verkiezingsuitslagen Tilburg
 
-Een interactieve web-app die de uitslagen van de **Tweede Kamer­verkiezingen 2023** per postcode visualiseert op de kaart van Tilburg.
+Interactieve kaart met de uitslagen van de gemeenteraadsverkiezingen 2026 in Tilburg, per PC4-gebied, per postcode (PC6) en per stembureau. Live op <https://uitslagen.hmapps.nl>.
 
-## Functionaliteit
+## Functies
 
-| Kenmerk | Beschrijving |
-|---|---|
-| 🗺️ Kaart van Tilburg | Interactieve Leaflet-kaart op basis van OpenStreetMap |
-| 📮 Postcodegebieden | PC4-gebieden worden live opgehaald via de PDOK CBS WFS-service |
-| 🗳️ Partijkeuze | Dropdown met alle deelnemende partijen |
-| 🌈 Choropleet | Kleurgradiënt per postcodegebied op basis van stempercentage |
-| 📋 Detailpaneel | Hover-tooltip + zijbalk met complete uitslag per gebied |
-| 📥 Brondata | CSV-bestand downloadbaar via de zijbalk |
+- Drie datasets: cirkels per PC4, vormen per PC4 en cirkels per PC6/stembureau.
+- Weergaven: partijscore, % volmachten, grootste partij en tweede partij.
+- Tooltip en detailpaneel met de volledige uitslag per gebied.
+- Deelbare link: dataset, weergave en partij staan in de URL (`#d=1&v=grootste&p=...`).
+- Mobiel: het paneel is een uitschuifbaar onderpaneel.
 
-## Starten
+## Ontwikkelen
 
-Serveer de map als statische website, bijv. via:
+Vereist Node.js 20 of nieuwer.
 
 ```bash
-# Python 3
-python3 -m http.server 8080
-# Node.js (npx)
-npx serve .
+npm install
+npm run dev        # lokaal met hot reload
+npm run build      # typecheck + productiebuild in dist/
 ```
 
-Open daarna <http://localhost:8080> in de browser.
+## Data bijwerken
 
-> **Let op:** De postcodegebieden worden opgehaald van `service.pdok.nl`. Een internetverbinding is vereist.
+De bron is `data/osv4-3_telling_gr2026_tilburg-1.csv`. De gegenereerde bestanden staan in de repo:
 
-## Brondata
+```bash
+npm run data                               # schrijft data/datasets.js
+node data/scripts/generate-pc4-geojson.js  # schrijft public/data/pc4_tilburg_centered.geojson
+node data/scripts/generate-pc6-geojson.js  # schrijft public/data/pc6_tilburg_centered.geojson
+```
 
-Het bestand `data/verkiezingen_tilburg.csv` bevat het stempercentage per PC4-postcodegebied en per partij.
-Kolommen: `postcode`, `wijk`, `totaal_stemmen`, `VVD`, `D66`, `PVV`, `CDA`, `SP`, `GL-PvdA`, `ChristenUnie`, `PvdD`, `NSC`, `BBB`, `DENK`, `Volt`, `Overig`.
+## Structuur
 
-## Technische stack
+| Pad | Inhoud |
+|---|---|
+| `src/main.ts` | Kaartlogica (Leaflet) |
+| `src/style.css` | Opmaak, inclusief mobiele weergave |
+| `data/datasets.js` | Gegenereerde uitslagen (typen in `data/datasets.d.ts`) |
+| `public/data/*.geojson` | Geometrie, wordt tijdens runtime opgehaald |
 
-- [Leaflet.js](https://leafletjs.com/) – kaartbibliotheek
-- [PapaParse](https://www.papaparse.com/) – CSV-parsing in de browser
-- [PDOK CBS gebiedsindelingen WFS](https://www.pdok.nl/) – postcodegebied-geometrieën (PC4)
-- OpenStreetMap – achtergrondtegels
+## Hosting
+
+Docker: multi-stage build (Node bouwt, nginx serveert). Op de server:
+
+```bash
+cd ~/apps/uitslagen && bash deploy.sh
+```
+
+Kaartachtergrond: OpenStreetMap. Kaartbibliotheek: [Leaflet](https://leafletjs.com/).
